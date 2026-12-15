@@ -42,7 +42,11 @@ const auth = (rol) => (req, res, next) => {
 };
 app.post('/api/login', (req, res) => {
   const u = db.prepare('SELECT * FROM users WHERE usuario=?').get(String(req.body.usuario || '').trim().toLowerCase());
-  const pw = String(req.body.password || '').trim(); if (!u || (pw && !bcrypt.compareSync(pw, u.pass))) return res.status(401).json({ error: 'Credenciales incorrectas' });
+  // Contraseña obligatoria para todos los roles: debe venir no vacía y coincidir con el hash bcrypt guardado.
+  const pw = String(req.body.password ?? '').trim();
+  const hashOk = !!u && typeof u.pass === 'string' && /^\$2[aby]?\$\d{2}\$/.test(u.pass);
+  let pwOk = false; if (hashOk && pw) { try { pwOk = bcrypt.compareSync(pw, u.pass); } catch (e) { pwOk = false; } }
+  if (!u || !pw || !hashOk || !pwOk) return res.status(401).json({ error: 'Credenciales incorrectas' });
   if (!u.activo) return res.status(403).json({ error: 'Cuenta suspendida' });
   const token = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sesiones VALUES(?,?)').run(token, u.id);
