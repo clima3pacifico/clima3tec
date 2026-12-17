@@ -11,7 +11,11 @@ npm test              # prueba de punta a punta (python3 + playwright + poppler)
 - Login: `/` · Coordinación/admin: `/admin.html` · Técnico: `/tecnico.html`
 - BD SQLite `clima3tec.db` (o `DB_FILE`). Fotos y firmas en `uploads/tickets/` (protegidas por sesión), PDFs por versión en `uploads/pdf/`.
 
-## Usuarios DEMO (sin contraseña o `demo123`)
+## Usuarios iniciales (contraseña obligatoria)
+
+Los usuarios iniciales (`admin`, `tec1`, `tec2`, `tec3`) se crean con la contraseña de la variable de entorno `SEED_PASSWORD` (si no existe se usa `demo123`, solo para pruebas). En producción define `SEED_PASSWORD` en Render y cambia las contraseñas desde **Técnicos → Contraseña**. Ya no se puede entrar sin contraseña.
+
+## Usuarios DEMO (anterior)
 `admin` (coordinación) · `tec1` Juan Pérez · `tec2` Luis Ramírez · (`tec3` solo en la bolsa anterior)
 
 ## Sistema de tickets Carrier
@@ -66,3 +70,14 @@ node server.js        # http://localhost:3000
 3. Render asigna `PORT` y una URL HTTPS (`https://clima3tec-xxxx.onrender.com`); el servidor lee `process.env.PORT`.
 
 > ⚠️ **Solo para demo:** en el plan gratis el disco es efímero. Cada reinicio, deploy o "sleep" (tras unos 15 minutos sin uso) **borra la base de datos y las fotos** y vuelve a crear los datos DEMO. El primer acceso después de dormir tarda alrededor de un minuto. Para uso real: disco persistente (plan de pago) o Postgres y almacenamiento externo para las fotos.
+
+
+## Respaldo, restauración y migración (punto 11)
+
+**Qué se respalda:** la base de datos SQLite (tickets, historial, clientes, técnicos, pagos, auditoría, notificaciones) y la carpeta `uploads/` (fotos, firmas, PDFs de reportes y reportes quincenales).
+
+- **Respaldo completo:** Admin → Configuración → *Descargar respaldo completo* (`GET /api/respaldo-completo`). Descarga un `.tar.gz` con `clima3tec.db`, `uploads/`, `indice_tickets.csv` (índice legible en Excel) y `LEEME.txt`.
+- **Restaurar:** detener el servicio, descomprimir el `.tar.gz`, copiar `clima3tec.db` a la ruta de `DB_FILE` y la carpeta `uploads/` junto a `server.js` (o a la ruta del disco persistente), y volver a arrancar. Las migraciones son aditivas, así que un respaldo viejo abre con una versión nueva.
+- **Migrar a otro servidor o a la nube:** mismo procedimiento que restaurar; para nube con almacenamiento de objetos (S3/R2) basta con copiar `uploads/` al bucket y conservar las rutas relativas.
+- **Plan gratis de Render:** el disco NO es persistente; cada deploy o reinicio borra datos. Antes de usarlo con datos reales se necesita un disco persistente (plan de pago) y un respaldo automático nocturno fuera del servidor.
+- **Nada se borra físicamente:** fotos, checklists y tickets se **archivan** (quedan visibles para el administrador con la etiqueta *archivado*).

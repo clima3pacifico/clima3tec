@@ -9,11 +9,11 @@ const IC=d=>`<svg class="ic" viewBox="0 0 24 24">${d}</svg>`;
 const ICONOS={tickets:IC('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v3h6V3M9 11h6M9 15h4"/>'),pend:IC('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),proc:IC('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'),term:IC('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14l2 2 4-4"/>'),hist:IC('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/>')};
 const GRUPOS={todos:{t:'MIS TICKETS',s:'Servicios asignados',i:'tickets',e:['nuevo','asignado','aceptado','traslado','en_sitio','ejecucion','suspendido','pend_autorizacion','terminado','revision']},
  pend:{t:'SERVICIOS PENDIENTES',s:'Por iniciar',i:'pend',e:['nuevo','asignado','aceptado']},proc:{t:'SERVICIOS EN PROCESO',s:'En traslado, en sitio o en ejecución',i:'proc',e:['traslado','en_sitio','ejecucion','pend_autorizacion']},
- term:{t:'SERVICIOS TERMINADOS',s:'Terminados, suspendidos y en revisión',i:'term',e:['terminado','suspendido','revision']},hist:{t:'HISTORIAL',s:'Servicios cerrados',i:'hist',e:['cerrado']}};
-let CAT=null,LISTA=[],GRUPO='todos',T=null,PASO=0,PAD_C=null,PAD_T=null,MODO='inicio';
+ term:{t:'SERVICIOS TERMINADOS',s:'Terminados, suspendidos y en revisión',i:'term',e:['terminado','suspendido','revision']},hist:{t:'HISTORIAL',s:'Servicios cerrados',i:'hist',e:['cerrado','cancelado']}};
+let CAT=null,LISTA=[],GRUPO='todos',T=null,PASO=0,PAD_C=null,PAD_T=null,MODO='inicio';let PILA=[],RUTA='#',BOLSA=[],ING=null;
 const PASOS=[['llegada','Llegada al sitio'],['antes','Fotos del antes'],['checklist','Checklist'],['durante','Fotos del durante'],['parametros','Parámetros de operación'],['reporte','Reporte del servicio'],['despues','Fotos del después'],['resultado','Resultado'],['firma','Firma del cliente'],['enviar','Enviar a revisión']];
 const GUIAS={antes:['Estado inicial del equipo','Fotografías de la instalación','Condiciones del área','Daños o anomalías detectadas'],durante:['Actividades realizadas','Componentes intervenidos','Limpieza, conexiones y reparaciones','Mediciones o pruebas realizadas'],despues:['Equipo terminado','Instalación final','Área de trabajo limpia','Equipo funcionando']};
-const editable=()=>T&&!['revision','cerrado'].includes(T.estado);
+const editable=()=>T&&!['revision','cerrado','cancelado'].includes(T.estado);
 const gps=()=>new Promise(r=>{if(!navigator.geolocation)return r({});navigator.geolocation.getCurrentPosition(p=>r({lat:p.coords.latitude,lng:p.coords.longitude}),()=>r({}),{timeout:6000})});
 
 // ---------- barra de conexión / sincronización ----------
@@ -22,45 +22,64 @@ document.addEventListener('cola',e=>{const {n,online}=e.detail,b=$('#redbar');if
 document.addEventListener('sincronizado',e=>{const b=$('#redbar');b.hidden=false;b.className='offline-bar ok';b.textContent=`✓ ${e.detail} cambio(s) sincronizado(s) con la oficina`;setTimeout(()=>{b.hidden=true},3500);if(T)recargarTicket(true);else inicio()});
 
 // ---------- inicio ----------
-async function inicio(){T=null;MODO='inicio';history.replaceState(null,'','#');
- try{CAT=CAT||await OFF.leer('/api/catalogos');LISTA=await OFF.leer('/api/tickets');if(MODO!=='inicio')return}catch(e){$('#app').innerHTML=`<div class="card">${esc(e.message)}</div>`;return}
+async function inicio(){T=null;MODO='inicio';
+  try{CAT=CAT||await OFF.leer('/api/catalogos');[LISTA,BOLSA,ING]=await Promise.all([OFF.leer('/api/tickets'),OFF.leer('/api/bolsa-tickets').catch(()=>[]),OFF.leer('/api/mis-ingresos').catch(()=>null)]);if(MODO!=='inicio')return}catch(e){$('#app').innerHTML=`<div class="card">${esc(e.message)}</div>`;return}
  const cuenta=g=>LISTA.filter(t=>GRUPOS[g].e.includes(t.estado)).length;
  const card=(g,ancho)=>`<div class="icard ${GRUPO===g?'on':''} ${ancho?'ancho':''}" onclick="GRUPO='${g}';inicio()">${ICONOS[GRUPOS[g].i]}<div><b>${GRUPOS[g].t}</b><small>${GRUPOS[g].s}</small></div><span class="num">${cuenta(g)}</span></div>`;
  const lista=LISTA.filter(t=>GRUPOS[GRUPO].e.includes(t.estado));
  $('#app').innerHTML=`<p id="hola">Hola, ${esc(localStorage.c3nom||'')}</p>
- <div class="inicio-cards">${card('todos',1)}${card('pend')}${card('proc')}${card('term')}${card('hist')}</div>
+  <div class="inicio-cards"><div class="icard ancho" onclick="mostrar('#bolsa')">${ICO.equipo}<div><b>BOLSA DE TRABAJO</b><small>Trabajos publicados por la oficina</small></div><span class="num">${BOLSA.length}</span></div>
+  ${card('todos',1)}${card('pend')}${card('proc')}${card('term')}${card('hist')}
+  <div class="icard ancho" onclick="mostrar('#ingresos')">${ICO.dinero}<div><b>MIS INGRESOS / TRABAJOS ASIGNADOS</b><small>Pendientes ${ING?moneda(ING.resumen.importe_pendientes):'—'} · Concluidos ${ING?moneda(ING.resumen.importe_concluidos):'—'}</small></div><span class="num" style="font-size:14px">${ING?moneda(ING.resumen.total_general).replace(' MXN',''):''}</span></div></div>
  <h3 style="margin:6px 2px 10px">${GRUPOS[GRUPO].t} <small style="color:var(--muted);font-weight:600">(${lista.length})</small></h3>
  ${lista.map(tarjeta).join('')||'<div class="card">No hay tickets en esta sección.</div>'}
- <p style="text-align:center;font-size:13px;margin-top:18px"><a href="bolsa.html" style="color:var(--muted)">Bolsa de trabajos (versión anterior) →</a></p>`}
+  `}
 function tarjeta(t){const ini=['nuevo','asignado','aceptado'].includes(t.estado),fin=['revision','cerrado'].includes(t.estado);
  return `<div class="card tk job"><div class="top"><span class="folio">#${esc(t.folio)}</span>${chipEstado(t.estado,t.estado_txt)}</div>
  <div class="cli">${esc(t.cliente_nombre)} ${t.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</div>
- <div class="meta"><span>${ICO.ubic}${esc([t.direccion,t.ciudad].filter(Boolean).join(', '))}</span><span>${ICO.equipo}<b style="color:var(--navy)">${esc(t.tipo_proyecto_txt)}</b></span>
+ <div class="meta"><span>${ICO.ubic}${esc([t.direccion,t.ciudad].filter(Boolean).join(', '))}</span><span>${ICO.equipo}<b style="color:var(--navy)">${esc(t.tipo_proyecto_txt)}</b>${t.tipo_equipo_txt?' · '+esc(t.tipo_equipo_txt):''}</span>
  <span>${ICO.equipo}${esc([t.modelo,t.serie].filter(Boolean).join(' · ')||'Equipo sin registrar')}</span><span>${ICO.fecha}${fechaL(t.fecha_programada)}</span>
  <span style="font-size:13px">Checklist ${t.chk_hechas}/${t.chk_total} · ${t.fotos} foto(s)</span></div>
- <button class="btn-grande" onclick="iniciar(${t.id})">${ini?'INICIAR SERVICIO':fin?'VER REPORTE':'CONTINUAR SERVICIO'}</button></div>`}
+  ${t.mi_pago!=null?`<div class="pago-grande" style="font-size:15px;padding:7px 10px">${ICO.dinero} Tu pago: ${moneda(t.mi_pago)}</div>`:''}
+  <button class="btn-grande" onclick="iniciar(${t.id})">${['nuevo','asignado'].includes(t.estado)?'VER Y ACEPTAR':ini?'INICIAR SERVICIO':fin||t.estado==='cancelado'?'VER REPORTE':'CONTINUAR SERVICIO'}</button></div>`}
 
 // ---------- ticket ----------
 async function cargarTicket(id){T=await OFF.leer('/api/tickets/'+id);T.parametros=T.parametros||{};T.parametros.valores=T.parametros.valores||{};T.parametros.extra=T.parametros.extra||[];return T}
-async function recargarTicket(sil){if(!T)return;if(PASOS[PASO][0]==='firma'&&PAD_C&&!PAD_C.vacio())return;const id=T.id;try{await cargarTicket(id);if(!sil||!document.activeElement||!document.activeElement.matches('input,textarea'))pintar()}catch(e){}}
+async function recargarTicket(sil){if(!T)return;if(PASOS[PASO][0]==='firma'&&PAD_C&&!PAD_C.vacio())return;const id=T.id;try{await cargarTicket(id);if(!sil||!document.activeElement||!document.activeElement.matches('input,textarea'))pintar()}catch(e){if(e.status===404||e.status===401){toast('Este ticket ya no está asignado a ti');mostrar('#',true)}}}
 const cachear=()=>T&&OFF.put('/api/tickets/'+T.id,T).catch(()=>{});
 async function cambiarEstado(e,extra={}){const r=await OFF.enviar(`/api/tickets/${T.id}/estado`,'POST',{estado:e,...extra});T.estado=e;T.estado_txt=CAT.ESTADOS[e];
  T.historial.push({estado:e,ts:new Date().toISOString(),usuario:localStorage.c3nom,local:!!r.encolado});if(e==='en_sitio')T.llegada_ts=new Date().toISOString();cachear();return r}
-async function iniciar(id){MODO='ticket';try{await cargarTicket(id);
- if(T.estado==='asignado'||T.estado==='nuevo'){await cambiarEstado('aceptado');toast('Ticket aceptado')}
- if(T.estado==='aceptado'){await cambiarEstado('traslado',await gps())}
- PASO=pasoInicial();pintar()}catch(e){toast(e.message)}}
-function pasoInicial(){if(['revision','cerrado'].includes(T.estado))return 9;if(['traslado','aceptado','asignado'].includes(T.estado))return 0;
+function iniciar(id){mostrar('#t'+id)}
+async function abrirTicket(id){MODO='ticket';try{CAT=CAT||await OFF.leer('/api/catalogos');await cargarTicket(id);if(MODO!=='ticket')return;
+  if(['asignado','nuevo'].includes(T.estado))return pintarAceptar();PASO=pasoInicial();pintar()}catch(e){toast(e.message);if(e.status===404)mostrar('#',true)}}
+// Pantalla para aceptar: el técnico ve el pago antes de aceptar el trabajo
+function pintarAceptar(){MODO='ticket';$('#app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="chico sec" onclick="regresar()">← Regresar</button>${chipEstado(T.estado,T.estado_txt)}</div>
+  <div class="card aceptar-box" style="margin-top:10px"><h3 style="margin:0 0 4px">Nuevo servicio asignado</h3><dl>
+  <dt>Número de ticket</dt><dd>#${esc(T.folio)}</dd><dt>Cliente</dt><dd>${esc(T.cliente_nombre)} ${T.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</dd>
+  <dt>Ubicación</dt><dd>${esc([T.direccion,T.ciudad,T.estado_geo].filter(Boolean).join(', '))}</dd>
+  <dt>Tipo de servicio</dt><dd>${esc(T.tipo_proyecto_txt)}${T.tipo_servicio_txt&&T.tipo_servicio_txt!==T.tipo_proyecto_txt?' · '+esc(T.tipo_servicio==='otro'?T.tipo_servicio_otro:T.tipo_servicio_txt):''}</dd>
+  <dt>Tipo de equipo</dt><dd>${esc(T.tipo_equipo_txt||'—')} ${esc([T.modelo,T.serie].filter(Boolean).join(' · '))}</dd>
+  <dt>Fecha programada</dt><dd>${fechaL(T.fecha_programada)}</dd>
+  <dt>Descripción del trabajo</dt><dd>${esc(T.obs_iniciales||'—')}</dd>${T.indicaciones?`<dt>Indicaciones especiales</dt><dd>${esc(T.indicaciones)}</dd>`:''}</dl>
+  <div class="pago-grande">${ICO.dinero} Pago que recibirás: ${T.mi_pago!=null?moneda(T.mi_pago):'Por definir'}</div>
+  <button class="btn-grande" onclick="aceptarTk()">✓ ACEPTAR TRABAJO</button><button class="sec" style="width:100%;margin-top:8px" onclick="rechazarTk()">Rechazar</button></div>`;scrollTo(0,0)}
+async function aceptarTk(){try{await cambiarEstado('aceptado');toast('Ticket aceptado');PASO=0;pintar()}catch(e){toast(e.message)}}
+async function rechazarTk(){const m=prompt('¿Por qué rechazas este ticket? (opcional)');if(m===null)return;try{await api(`/api/tickets/${T.id}/rechazar`,{method:'POST',body:{motivo:m}});toast('Ticket rechazado; la oficina lo reasignará');mostrar('#',true)}catch(e){toast(e.message)}}
+async function traslado(){try{await cambiarEstado('traslado',await gps());toast('Traslado iniciado');pintar()}catch(e){toast(e.message)}}
+
+
+
+function pasoInicial(){if(['revision','cerrado','cancelado'].includes(T.estado))return 9;if(['traslado','aceptado','asignado'].includes(T.estado))return 0;
  const g=+localStorage['c3paso_'+T.id];if(g>0&&g<9&&T.estado==='ejecucion')return g; // retoma el último paso
 
  if(T.estado==='pend_autorizacion')return 8;if(['terminado','suspendido'].includes(T.estado))return T.firma_cliente?9:8;return 1}
-function pintar(){history.replaceState(null,'','#t'+T.id);localStorage['c3paso_'+T.id]=PASO;const [k,tit]=PASOS[PASO];
- $('#app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="chico sec" onclick="inicio()">← Mis tickets</button>${chipEstado(T.estado,T.estado_txt)}</div>
+function pintar(){localStorage['c3paso_'+T.id]=PASO;const [k,tit]=PASOS[PASO];
+ $('#app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="chico sec" onclick="regresar()">← Regresar</button>${chipEstado(T.estado,T.estado_txt)}</div>
  <div class="card" style="margin:10px 0;padding:12px 14px"><div class="folio" style="font-weight:800;color:var(--navy)">#${esc(T.folio)} · ${esc(T.cliente_nombre)} ${T.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</div>
  <small style="color:var(--muted)">${esc(T.tipo_proyecto_txt)} · ${esc([T.modelo,T.serie].filter(Boolean).join(' · '))}</small></div>
  <div class="pasos">${PASOS.map((p,i)=>`<i class="${i<PASO?'ok':i===PASO?'act':''}" title="${p[1]}"></i>`).join('')}</div>
  <div class="paso-tit"><h3>${tit}</h3><small>Paso ${PASO+1} de ${PASOS.length}</small></div>
- ${!editable()?'<div class="aviso verde">Este servicio ya fue enviado a revisión. El reporte está protegido; solo lectura.</div>':''}
+ ${T.estado==='cancelado'?'<div class="aviso rojo">Este servicio fue CANCELADO por la oficina.</div>':!editable()?'<div class="aviso verde">Este servicio ya fue enviado a revisión. El reporte está protegido; solo lectura.</div>':''}
  ${T.firma_hash&&!T.firma_vigente&&editable()?`<div class="aviso rojo">El reporte cambió después de la firma del cliente (v${T.version}). El cambio quedó registrado; pide una nueva firma antes de enviar.</div>`:''}
  <div id="paso">${VISTA[k]()}</div><div class="autosave" id="as"></div>
  <div class="wbar ${k==='firma'?'estatica':''}">${PASO>0?'<button class="sec" onclick="mover(-1)">← Atrás</button>':''}${PASO<PASOS.length-1?`<button onclick="mover(1)">${PASO===0&&!T.llegada_ts?'Siguiente':'Siguiente →'}</button>`:''}</div>`;
@@ -77,9 +96,9 @@ const dato=(l,v)=>`<dt>${l}</dt><dd>${esc(v)||'—'}</dd>`;
 const VISTA={
  llegada:()=>`<div class="card hoja"><dl>${dato('Cliente',T.cliente_nombre)}${dato('Contacto',[T.contacto,T.telefono].filter(Boolean).join(' · '))}${dato('Dirección',[T.direccion,T.ciudad,T.estado_geo,T.cp].filter(Boolean).join(', '))}
   ${dato('Tienda departamental',T.tienda)}<div class="g">${dato('Modelo',T.modelo)}${dato('N° de serie',T.serie)}${dato('Modelo condensadora',T.modelo_cond)}${dato('Serie condensadora',T.serie_cond)}</div>
-  ${dato('Fecha programada',fechaL(T.fecha_programada))}${dato('Tipo de servicio',T.tipo_servicio_txt+(T.tipo_servicio==='otro'?': '+T.tipo_servicio_otro:''))}${dato('Observaciones iniciales',T.obs_iniciales)}</dl>
+  ${dato('Fecha programada',fechaL(T.fecha_programada))}${dato('Tipo de servicio',T.tipo_servicio_txt+(T.tipo_servicio==='otro'?': '+T.tipo_servicio_otro:''))}${dato('Tipo de equipo',T.tipo_equipo_txt)}${dato('Descripción del trabajo',T.obs_iniciales)}${T.indicaciones?dato('Indicaciones especiales',T.indicaciones):''}${(T.historial||[]).filter(h=>/^Indicación de la oficina/.test(h.nota||'')).map(h=>dato('Indicación de la oficina · '+fechaL(h.ts),h.nota.replace(/^Indicación de la oficina: /,''))).join('')}</dl>${T.mi_pago!=null?`<div class="pago-grande">${ICO.dinero} Tu pago por este servicio: ${moneda(T.mi_pago)}</div>`:''}
   <a class="btn-mapa" target="_blank" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([T.direccion,T.ciudad,T.estado_geo].join(', '))}">${ICO.ubic} Abrir en mapas</a> ${T.telefono?`<a class="btn-mapa" href="tel:${esc(T.telefono)}">📞 Llamar</a>`:''}</div>
-  ${T.llegada_ts?`<div class="aviso verde">✓ Llegada registrada: <b>${fechaL(T.llegada_ts)}</b></div>`:editable()?'<button class="btn-grande" onclick="llegada()">📍 REGISTRAR LLEGADA AL SITIO</button>':''}`,
+   ${T.llegada_ts?`<div class="aviso verde">✓ Llegada registrada: <b>${fechaL(T.llegada_ts)}</b></div>`:editable()?`${T.estado==='aceptado'?'<button class="btn-grande" style="background:var(--orange)" onclick="traslado()">🚗 INICIAR TRASLADO</button>':''}${T.estado==='traslado'?'<div class="aviso">🚗 En traslado al sitio</div>':''}<button class="btn-grande" onclick="llegada()">📍 REGISTRAR LLEGADA AL SITIO</button>`:''}`,
  antes:()=>vistaFotos('antes'),durante:()=>vistaFotos('durante'),despues:()=>vistaFotos('despues'),
  checklist:()=>{const h=T.checklist.filter(c=>c.estado==='realizado').length;return `<div class="guia"><b>${esc(T.tipo_proyecto_txt)}</b> · ${h} de ${T.checklist.length} realizadas. Marca cada actividad y agrega observaciones si hace falta.</div>`+
   T.checklist.map((c,i)=>`<div class="chk-item" data-id="${c.id}"><p><span class="n">${i+1}.</span>${esc(c.actividad)}</p><div class="seg">${Object.entries(CAT.CHECK_ESTADOS).map(([k,v])=>`<button class="${k} ${c.estado===k?'on':''}" ${editable()?'':'disabled'} onclick="marcar(${c.id},'${k}')">${v}</button>`).join('')}</div>
@@ -144,7 +163,7 @@ async function subirFotos(){const b=$('#subir');b.disabled=true;b.textContent='S
  for(const p of PREV.splice(0)){const cid=uid();const r=await OFF.enviar(`/api/tickets/${T.id}/fotos`,'POST',{cid,etapa:p.etapa,imagen:p.img,descripcion:p.desc,ts_captura:p.ts});
   T.fotos.push(r.encolado?{id:cid,etapa:p.etapa,archivo:p.img,descripcion:p.desc,ts_captura:p.ts,pendiente:true}:{id:r.id,etapa:p.etapa,archivo:r.archivo,descripcion:p.desc,ts_captura:p.ts})}
  cachear();vistaPrevia();toast('Fotos guardadas');pintar()}
-async function borrarFoto(id){if(!confirm('¿Eliminar esta foto?'))return;try{await OFF.enviar(`/api/tickets/${T.id}/fotos/${id}`,'DELETE');T.fotos=T.fotos.filter(f=>f.id!==id);cachear();pintar()}catch(e){toast(e.message)}}
+async function borrarFoto(id){if(!confirm('¿Quitar esta foto del reporte? Se conserva archivada en el expediente.'))return;try{await OFF.enviar(`/api/tickets/${T.id}/fotos/${id}`,'DELETE');T.fotos=T.fotos.filter(f=>f.id!==id);cachear();pintar()}catch(e){toast(e.message)}}
 async function descFoto(id,v){try{await OFF.enviar(`/api/tickets/${T.id}/fotos/${id}`,'PATCH',{descripcion:v});T.fotos.find(f=>f.id===id).descripcion=v;cachear();estadoAS('✓ Descripción guardada')}catch(e){toast(e.message)}}
 function ver(src){const v=document.createElement('div');v.className='visor';v.innerHTML=`<img src="${src}">`;v.onclick=()=>v.remove();document.body.append(v)}
 
@@ -191,10 +210,31 @@ async function compartir(){const nombre=`${T.folio}.pdf`,txt=`Reporte de servici
  location.href=`mailto:${encodeURIComponent(T.email||'')}?subject=${encodeURIComponent('Reporte de servicio '+T.folio)}&body=${encodeURIComponent(txt+'\n\nSe adjunta el reporte en PDF (descargado en este equipo).')}`}
 
 // ---------- arranque ----------
-async function porHash(){const m=/^#t(\d+)/.exec(location.hash);if(m){if(T&&T.id===+m[1])return;MODO='ticket';try{CAT=await OFF.leer('/api/catalogos');await cargarTicket(+m[1]);PASO=pasoInicial();pintar()}catch(e){inicio()}}else if(MODO!=='inicio'||!T)inicio()}
-porHash();OFF.aviso();OFF.sync();addEventListener('hashchange',porHash);
-vivo(d=>{if(d.tipo==='ticket_asignado'){toast('🔔 Tienes un ticket nuevo asignado');try{if(Notification.permission==='granted')new Notification('Clima 3 Tec',{body:'Tienes un ticket de servicio nuevo asignado'})}catch(e){}}
- if(MODO==='inicio')inicio()});
-try{if(window.Notification&&Notification.permission==='default')setTimeout(()=>Notification.requestPermission(),4000)}catch(e){}
+// Navegación con botón Regresar (pila propia + historial del navegador; el gesto "atrás" del teléfono también regresa)
+function mostrar(r,atras){r=r||'#';if(!atras&&r!==RUTA){PILA.push(RUTA);history.pushState(null,'',r)}else if(atras)history.replaceState(null,'',r);RUTA=r;rutaActual()}
+function rutaActual(){const m=/^#t(\d+)/.exec(RUTA);if(m)return abrirTicket(+m[1]);if(RUTA==='#bolsa')return bolsa();if(RUTA==='#ingresos')return ingresos();inicio()}
+function regresar(){if(PILA.length)history.back();else mostrar('#',true)}
+addEventListener('popstate',()=>{const h=location.hash||'#';if(PILA.length&&PILA[PILA.length-1]===h)PILA.pop();else if(h!==RUTA)PILA.push(RUTA);RUTA=h;rutaActual()});
+const barra=t=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><button class="chico sec" onclick="regresar()">← Regresar</button><b style="color:var(--navy)">${t}</b></div>`;
+async function bolsa(){MODO='bolsa';T=null;try{CAT=CAT||await OFF.leer('/api/catalogos');BOLSA=await OFF.leer('/api/bolsa-tickets')}catch(e){$('#app').innerHTML=barra('BOLSA DE TRABAJO')+`<div class="card">${esc(e.message)}</div>`;return}if(MODO!=='bolsa')return;
+ $('#app').innerHTML=barra('BOLSA DE TRABAJO')+`<div class="guia">Trabajos publicados por la oficina para ti. Ves el pago antes de tomarlo. El primero que lo toma queda asignado.</div>
+ ${BOLSA.map(t=>`<div class="card tk job"><div class="top"><span class="folio">#${esc(t.folio)}</span>${t.urgencia==='urgente'?'<span class="estado e-susp">URGENTE</span>':'<span class="estado e-nuevo">Disponible</span>'}</div>
+ <div class="cli">${esc(t.cliente_nombre)}</div><div class="meta"><span>${ICO.ubic}${esc([t.direccion,t.ciudad].filter(Boolean).join(', '))}</span><span>${ICO.equipo}Tipo de equipo: <b>${esc(t.tipo_equipo_txt||'—')}</b></span>
+ <span>${ICO.equipo}Tipo de trabajo: <b style="color:var(--navy)">${esc(t.tipo_proyecto_txt||'')}</b></span><span>${ICO.fecha}${fechaL(t.fecha_programada)}</span></div>
+ ${t.obs_iniciales?`<p class="desc"><b>Descripción:</b> ${esc(t.obs_iniciales)}</p>`:''}${t.indicaciones?`<p class="desc"><b>Indicaciones:</b> ${esc(t.indicaciones)}</p>`:''}
+ <div class="pago-grande">${ICO.dinero} Pago: ${t.pago_tecnico!=null?moneda(t.pago_tecnico):'Por definir'}</div><button class="btn-grande" onclick="tomarTk(${t.id})">TOMAR TRABAJO</button></div>`).join('')||'<div class="card">No hay trabajos disponibles por ahora. Te llegará una notificación cuando se publique uno.</div>'}`}
+async function tomarTk(id){const t=BOLSA.find(x=>x.id===id);if(!confirm(`¿Tomar el trabajo ${t.folio} por ${t.pago_tecnico!=null?moneda(t.pago_tecnico):'pago por definir'}?`))return;
+ try{await api(`/api/tickets/${id}/tomar`,{method:'POST'});toast('¡Trabajo tomado! Quedó en MIS TICKETS');mostrar('#t'+id)}catch(e){toast(e.message);bolsa()}}
+async function ingresos(){MODO='ingresos';T=null;let d;try{d=await OFF.leer('/api/mis-ingresos')}catch(e){$('#app').innerHTML=barra('MIS INGRESOS')+`<div class="card">${esc(e.message)}</div>`;return}if(MODO!=='ingresos')return;
+ $('#app').innerHTML=barra('MIS INGRESOS / TRABAJOS ASIGNADOS')+htmlIngresos(d,'iniciar')}
+{const h=location.hash;RUTA=/^#(t\d+|bolsa|ingresos)$/.test(h)?h:'#';history.replaceState(null,'',RUTA);rutaActual()}OFF.aviso();OFF.sync();
+CAMP.init((tid,tipo)=>{if(tipo==='publicado')mostrar('#bolsa');else if(tid)mostrar('#t'+tid)});
+// tiempo real: cualquier cambio de la oficina se refleja sin recargar
+let tVivo=null;vivo(d=>{if(d.tipo==='hola')return;if(d.tipo==='notif')CAMP.nueva(d.notif);
+ clearTimeout(tVivo);tVivo=setTimeout(()=>{const foco=document.activeElement&&document.activeElement.matches('input,textarea');
+  if(['inicio','bolsa','ingresos'].includes(MODO)){if(!foco)rutaActual()}
+  else if(MODO==='ticket'&&T&&!tAS&&!tChk&&((d.tipo==='notif'&&d.notif&&d.notif.ticket_id===T.id)||(d.tipo==='poll'&&['asignado','nuevo','publicado'].includes(T.estado)))){if(['asignado','nuevo'].includes(T.estado)&&!foco)abrirTicket(T.id);else recargarTicket(true)}},400)});
+
+try{if(window.Notification&&Notification.permission==='default')setTimeout(()=>Notification.requestPermission().then(p=>{if(p==='granted')activarPush()}),4000);else activarPush()}catch(e){}
 if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js');
 </script></body></html>

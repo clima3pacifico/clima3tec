@@ -25,6 +25,11 @@ def api(p, body=None, tok=None, m=None, raw=False):
         try: return e.code, json.loads(d)
         except Exception: return e.code, d
 OK = []
+def iniciar(pg, cliente):
+    tk = pg.locator('.tk', has_text=cliente); tk.locator('button').first.click(); pg.wait_for_timeout(700)
+    if pg.locator('button[onclick="aceptarTk()"]').count(): pg.click('button[onclick="aceptarTk()"]'); pg.wait_for_timeout(700)
+    if pg.locator('text=INICIAR TRASLADO').count(): pg.click('text=INICIAR TRASLADO'); pg.wait_for_timeout(700)
+    pg.wait_for_selector('text=REGISTRAR LLEGADA')
 def limpio(pg): pg.evaluate("document.querySelectorAll('.toast').forEach(x => x.remove())")
 def ok(cond, msg):
     if not cond: raise AssertionError('FALLÓ: ' + msg)
@@ -34,8 +39,9 @@ for f in [DBF, DBF + '-wal', DBF + '-shm']:
     if os.path.exists(f): os.remove(f)
 arrancar()
 print('1) Autenticación')
-c, j = api('/api/login', {'usuario': 'admin', 'password': ''}); ok(c == 200 and j['rol'] == 'admin', 'admin entra sin contraseña (demo)')
-A = j['token']; T1 = api('/api/login', {'usuario': 'tec1', 'password': 'demo123'})[1]['token']; T2 = api('/api/login', {'usuario': 'tec2'})[1]['token']
+ok(api('/api/login', {'usuario': 'admin', 'password': ''})[0] == 401, 'contraseña vacía rechazada')
+c, j = api('/api/login', {'usuario': 'admin', 'password': 'demo123'}); ok(c == 200 and j['rol'] == 'admin', 'admin entra con contraseña')
+A = j['token']; T1 = api('/api/login', {'usuario': 'tec1', 'password': 'demo123'})[1]['token']; T2 = api('/api/login', {'usuario': 'tec2', 'password': 'demo123'})[1]['token']
 ok(api('/api/login', {'usuario': 'tec1', 'password': 'mala'})[0] == 401, 'contraseña incorrecta rechazada')
 cat = api('/api/catalogos', tok=A)[1]; tec = {t['nombre']: t['id'] for t in cat['tecnicos']}; tec1 = [v for k, v in tec.items() if 'Juan' in k][0]; tec2 = [v for k, v in tec.items() if 'Luis' in k][0]
 plant = lambda tp: [p['actividad'] for p in api('/api/catalogos', tok=A)[1]['plantillas'] if p['tipo_proyecto'] == tp]
@@ -96,10 +102,10 @@ with sync_playwright() as p:
         geolocation={'latitude': 29.0729, 'longitude': -110.9559}, permissions=['geolocation'], locale='es-MX', timezone_id='America/Hermosillo')
     pg = cel.new_page(); pg.on('dialog', lambda d: d.accept())
     pg.goto(B); pg.wait_for_timeout(500); limpio(pg); pg.screenshot(path=f'{SHOTS}/1_login.png')
-    pg.fill('#u', 'tec1'); pg.click('text=Entrar'); pg.wait_for_url('**/tecnico.html*'); pg.wait_for_selector('.icard'); pg.wait_for_timeout(600)
+    pg.fill('#u', 'tec1'); pg.fill('#p', 'demo123'); pg.click('text=Entrar'); pg.wait_for_url('**/tecnico.html*'); pg.wait_for_selector('.icard'); pg.wait_for_timeout(600)
     limpio(pg); pg.screenshot(path=f'{SHOTS}/2_tecnico_inicio.png'); limpio(pg); pg.screenshot(path=f'{SHOTS}/2b_tecnico_inicio_completo.png', full_page=True)
     ok(pg.locator('.tk', has_text='Cliente Prueba Garantia').count() == 1 and pg.locator('.tk', has_text='Farmacia').count() == 0, 'la app del técnico muestra solo sus tickets')
-    pg.locator('.tk', has_text='Cliente Prueba Garantia').locator('text=INICIAR SERVICIO').click(); pg.wait_for_selector('text=REGISTRAR LLEGADA')
+    iniciar(pg, 'Cliente Prueba Garantia')
     pg.click('text=REGISTRAR LLEGADA'); pg.wait_for_selector('text=Llegada registrada'); pg.click('text=Siguiente')
     # fotos del antes: galería múltiple con vista previa y descripción
     pg.set_input_files('.btns-foto label.gal input', [F['antes1'], F['antes2']]); pg.wait_for_selector('.modal'); pg.wait_for_timeout(300)
@@ -151,7 +157,7 @@ with sync_playwright() as p:
 
     print('6) Funcionamiento sin conexión (cola IndexedDB)')
     I = ids['instalacion']; pg.goto(B + '/tecnico.html'); pg.wait_for_selector('.icard')
-    pg.locator('.tk', has_text='Cliente Prueba Instalacion').locator('text=INICIAR SERVICIO').click(); pg.wait_for_selector('text=REGISTRAR LLEGADA'); pg.click('text=REGISTRAR LLEGADA'); pg.wait_for_selector('text=Llegada registrada')
+    iniciar(pg, 'Cliente Prueba Instalacion'); pg.click('text=REGISTRAR LLEGADA'); pg.wait_for_selector('text=Llegada registrada')
     pg.click('text=Siguiente'); pg.wait_for_selector('.btns-foto'); cel.set_offline(True); pg.click('text=Siguiente'); pg.wait_for_selector('.chk-item')
     for i in range(3): pg.locator('.chk-item').nth(i).locator('button.realizado').click()
     pg.wait_for_timeout(1500); pg.evaluate("OFF.aviso()"); pg.wait_for_timeout(300)
@@ -164,7 +170,7 @@ with sync_playwright() as p:
 
     print('7) Administración: revisión, cierre y panel')
     ad = br.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True, locale='es-MX', timezone_id='America/Hermosillo').new_page()
-    ad.on('dialog', lambda d: d.accept()); ad.goto(B); ad.fill('#u', 'admin'); ad.click('text=Entrar'); ad.wait_for_url('**/admin.html'); ad.wait_for_selector('.kpi'); ad.wait_for_timeout(600)
+    ad.on('dialog', lambda d: d.accept()); ad.goto(B); ad.fill('#u', 'admin'); ad.fill('#p', 'demo123'); ad.click('text=Entrar'); ad.wait_for_url('**/admin.html*'); ad.wait_for_selector('.kpi'); ad.wait_for_timeout(600)
     limpio(ad); ad.screenshot(path=f'{SHOTS}/7_admin_panel.png'); limpio(ad); ad.screenshot(path=f'{SHOTS}/7b_admin_panel_completo.png', full_page=True)
     ad.click('nav.tabs button[data-t="tickets"]'); ad.wait_for_selector('tr.click'); ad.locator('tr.click', has_text='Cliente Prueba Garantia').click(); ad.wait_for_selector('text=Autorizar cierre'); ad.wait_for_timeout(800)
     limpio(ad); ad.screenshot(path=f'{SHOTS}/8_admin_detalle_revision.png'); ad.click('text=Autorizar cierre'); ad.wait_for_timeout(800)
