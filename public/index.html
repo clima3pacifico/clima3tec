@@ -3,12 +3,12 @@
 <body><div class="login-wrap"><div class="card login" id="caja"><img class="logo-grande" src="logo_clima3.svg" alt="Clima 3"><span class="tec">TEC</span>
 <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin:-8px 0 14px"><img src="logo_carrier.png" alt="Carrier" style="height:26px"><small style="font-weight:700;color:var(--navy);font-size:11.5px;line-height:1.2">Centro de Servicio<br>Autorizado Carrier</small></div>
 <h2>Iniciar sesión</h2><p style="font-size:13px;text-align:center">Red cerrada: solo personal dado de alta por Clima 3 del Pacífico.</p>
-<label>Usuario</label><input id="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Tu usuario"><label>Contraseña</label><input id="p" type="password" autocomplete="current-password" placeholder="Tu contraseña">
-<button style="width:100%" onclick="entrar()">Entrar</button><p style="font-size:12px;text-align:center;margin-bottom:0">¿Olvidaste tu contraseña? Pide a la oficina de Clima 3 que la restablezca.</p></div>
+<label>Usuario</label><input id="u" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Tu usuario"><label>Contraseña (opcional)</label><input id="p" type="password" autocomplete="current-password" placeholder="Déjala vacía">
+<button style="width:100%" onclick="entrar()">Entrar</button><p style="font-size:12px;text-align:center;margin-bottom:0">Por ahora puedes entrar solo con tu usuario.</p></div>
 <div class="login-pie">Clima 3 del Pacífico · Hermosillo</div></div>
 <script src="comun.js"></script><script>
 const destino=r=>r==='admin'?'/admin.html':'/tecnico.html';
-async function entrar(){try{if(!p.value.trim())throw new Error('Escribe tu contraseña');const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:u.value.trim().toLowerCase(),password:p.value.trim()})});const j=await r.json();if(!r.ok)throw new Error(j.error);
+async function entrar(){try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({usuario:u.value.trim().toLowerCase(),password:p.value.trim()})});const j=await r.json();if(!r.ok)throw new Error(j.error);
 S.t=j.token;localStorage.c3nom=j.nombre;localStorage.c3rol=j.rol;if(j.cambiar)return formCambio();location=destino(j.rol)}catch(e){toast(e.message);}}
 // contraseña temporal asignada por la oficina: se cambia antes de entrar
 function formCambio(){caja.innerHTML=`<img class="logo-grande" src="logo_clima3.svg" alt="Clima 3"><h2>Crea tu contraseña</h2><p style="font-size:13px;text-align:center">La oficina te asignó una contraseña temporal. Escribe una nueva de al menos 8 caracteres.</p>

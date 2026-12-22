@@ -55,16 +55,19 @@ app.post('/api/login', (req, res) => {
   const k = usuario + '|' + (req.headers['x-forwarded-for'] || req.ip || '').split(',')[0], it = intentos.get(k);
   if (it && it.n >= 5 && Date.now() - it.t < 15 * 6e4) return res.status(429).json({ error: 'Demasiados intentos. Espera 15 minutos o pide a la oficina que restablezca tu contraseña.' });
   const u = db.prepare('SELECT * FROM users WHERE usuario=?').get(usuario);
-  // Contraseña obligatoria para todos los roles: debe venir no vacía y coincidir con el hash bcrypt guardado.
+  // Modo sin contraseña (hasta que la app esté pulida y aprobada): con la contraseña vacía basta el usuario.
+  // Si se escribe una contraseña, debe coincidir con el hash guardado. Para volver a exigirla, poner EXIGIR_PASSWORD=1 en Render.
   const pw = String(req.body.password ?? '').trim();
+  const exigir = process.env.EXIGIR_PASSWORD === '1';
   const hashOk = !!u && typeof u.pass === 'string' && /^\$2[aby]?\$\d{2}\$/.test(u.pass);
   let pwOk = false; if (hashOk && pw) { try { pwOk = bcrypt.compareSync(pw, u.pass); } catch (e) { pwOk = false; } }
-  if (!u || !pw || !hashOk || !pwOk) { intentos.set(k, { n: (it && Date.now() - it.t < 15 * 6e4 ? it.n : 0) + 1, t: Date.now() }); return res.status(401).json({ error: 'Usuario o contraseña incorrectos' }); }
+  const ok = !!u && (pw ? (hashOk && pwOk) : !exigir);
+  if (!ok) { intentos.set(k, { n: (it && Date.now() - it.t < 15 * 6e4 ? it.n : 0) + 1, t: Date.now() }); return res.status(401).json({ error: 'Usuario o contraseña incorrectos' }); }
   intentos.delete(k);
   if (!u.activo) return res.status(403).json({ error: 'Cuenta inactiva. Comunícate con la oficina de Clima 3.' });
   const token = crypto.randomBytes(24).toString('hex');
   db.prepare('INSERT INTO sesiones(token,user_id,creado) VALUES(?,?,?)').run(token, u.id, new Date().toISOString());
-  res.json({ token, rol: u.rol, nombre: u.nombre, cambiar: !!u.pass_temporal });
+  res.json({ token, rol: u.rol, nombre: u.nombre, cambiar: !!u.pass_temporal && !!pw });
 });
 app.post('/api/logout', auth(), (req, res) => { db.prepare('DELETE FROM sesiones WHERE token=?').run((req.headers.authorization || '').replace('Bearer ', '')); res.json({ ok: true }); });
 app.get('/api/yo', auth(), (req, res) => res.json({ id: req.user.id, nombre: req.user.nombre, rol: req.user.rol, usuario: req.user.usuario, cambiar: !!req.user.pass_temporal }));
