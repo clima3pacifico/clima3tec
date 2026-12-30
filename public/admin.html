@@ -47,7 +47,7 @@ async tickets(id){if(id)return detalle(id);const l=await api('/api/tickets?'+qs(
 async nuevo(edit){formTicket(edit)},
 async publicar(){const [l,cl]=await Promise.all([api('/api/tickets?estado=publicado'),api('/api/clientes')]);window._CL=cl;
  $('#vista').innerHTML=`<div class="card"><h3>Publicar trabajo</h3><p class="nota">Se guarda en la base central como ticket y aparece al instante en la <b>BOLSA DE TRABAJO</b> de los técnicos, con notificación. El primer técnico que lo toma queda asignado. Para asignarlo directo a uno o varios técnicos usa <a href="#" onclick="ir('nuevo');return false">Nuevo ticket</a>.</p>
- <div class="grid g2"><div><label>Cliente *</label><input id="n_cliente_nombre" list="dl_cli" onchange="elegirCliente()"></div><div><label>Contacto</label><input id="n_contacto"></div>
+ <div class="grid g2"><div><label>TICKET</label><input id="n_identificador" placeholder="Número, folio o nombre con que se identifica este servicio"></div><div><label>Cliente *</label><input id="n_cliente_nombre" list="dl_cli" onchange="elegirCliente()"></div><div><label>Contacto</label><input id="n_contacto"></div>
  <div><label>Teléfono *</label><input id="n_telefono" inputmode="tel"></div><div><label>Correo</label><input id="n_email" type="email"></div>
  <div><label>Ubicación del servicio (dirección) *</label><input id="n_direccion"></div><div><label>Ciudad *</label><input id="n_ciudad" value="Hermosillo"></div>
  <div><label>Estado</label><input id="n_estado_geo" value="Sonora"></div><div><label>Código postal</label><input id="n_cp"></div>
@@ -125,6 +125,7 @@ const CAMPOS=[['cliente_nombre','Nombre del cliente *'],['contacto','Nombre del 
 async function formTicket(id){const t=id?await api('/api/tickets/'+id):{ciudad:'Hermosillo',estado_geo:'Sonora',centro_servicio:'Clima 3',cliente_carrier:1};const cl=await api('/api/clientes');window._CL=cl;
  DET_FORM=id||0;window._PAGOS=Object.fromEntries((t.pagos||[]).map(p=>[p.user_id,p.monto]));const pagoResp=t.tecnico_id&&_PAGOS[t.tecnico_id]!=null?_PAGOS[t.tecnico_id]:(t.pago_tecnico??'');
  $('#vista').innerHTML=`<div class="card"><h3>${id?'Editar ticket '+esc(t.folio):'Nuevo ticket de servicio'}</h3>
+ <h4>Ticket</h4><div class="grid g2"><div><label>TICKET</label><input id="n_identificador" value="${esc(t.identificador||'')}" placeholder="Número, folio o nombre con que se identifica este servicio"><small style="color:var(--muted)">Es el identificador que se muestra en el panel, la app del técnico y los PDF.</small></div></div>
  ${!id?`<div class="aviso" style="background:#eef6ff;border-color:#cfe2fb;color:#1d4f8a">¿El equipo ya tuvo servicio? Busca por número de serie para recuperar sus datos.<div style="display:flex;gap:6px;margin-top:6px"><input id="bs" placeholder="Número de serie" style="margin:0"><button class="sec" onclick="recuperarSerie()">Recuperar</button></div><div id="bs_res"></div></div>`:''}
  <h4>Cliente y equipo</h4><div class="grid g2">${CAMPOS.map(([k,l,tp])=>`<div><label>${l}</label><input id="n_${k}" ${tp?`type="${tp}"`:''} ${k==='cliente_nombre'?'list="dl_cli" onchange="elegirCliente()"':''} value="${esc(t[k]||'')}"></div>`).join('')}</div>
  <datalist id="dl_cli">${cl.map(c=>`<option value="${esc(c.nombre)}">`).join('')}</datalist>
@@ -152,7 +153,7 @@ function pagosApoyo(){const tec=+$('#n_tecnico_id').value;document.querySelector
  $('#n_pagos_apoyo').innerHTML=sel.map(i=>`<label style="margin-top:6px">Pago a ${esc((CAT.tecnicos.find(x=>x.id===i)||{}).nombre)} (apoyo, MXN)</label><input id="n_pagoa_${i}" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(_PAGOS[i]??'')}">`).join('');
  try{const d=JSON.parse(sessionStorage['c3b_ticket_'+(DET_FORM||0)]||'{}');sel.forEach(i=>{if(d['n_pagoa_'+i]!==undefined&&!$('#n_pagoa_'+i).value)$('#n_pagoa_'+i).value=d['n_pagoa_'+i]})}catch(e){}}
 let DET_FORM=0;
-async function guardarTicket(id){const b={};CAMPOS.forEach(([k])=>b[k]=$('#n_'+k).value.trim());['fecha_programada','tipo_proyecto','tipo_servicio','tipo_servicio_otro','tecnico_id','obs_iniciales','tipo_equipo','pago_tecnico','indicaciones'].forEach(k=>b[k]=$('#n_'+k).value);
+async function guardarTicket(id){const b={};CAMPOS.forEach(([k])=>b[k]=$('#n_'+k).value.trim());['fecha_programada','tipo_proyecto','tipo_servicio','tipo_servicio_otro','tecnico_id','obs_iniciales','tipo_equipo','pago_tecnico','indicaciones','identificador'].forEach(k=>b[k]=$('#n_'+k).value);
  if(id&&$('#n_recibo_carrier'))b.recibo_carrier=$('#n_recibo_carrier').value.trim();
  b.apoyo=[...document.querySelectorAll('.n_apoyo:checked')].map(x=>+x.value).filter(x=>x!==+b.tecnico_id);b.pagos={};if(b.tecnico_id)b.pagos[b.tecnico_id]=b.pago_tecnico;b.apoyo.forEach(i=>b.pagos[i]=($('#n_pagoa_'+i)||{}).value||'');
  b.cliente_carrier=$('#n_cliente_carrier').checked;
@@ -237,7 +238,7 @@ async function guardarPass(id){try{await api('/api/tecnicos/'+id+'/password',{me
 async function activarTec(id,a){if(!a&&!confirm('¿Inactivar la cuenta? Ya no podrá entrar ni recibir asignaciones. Su historial se conserva.'))return;try{await api('/api/tecnicos/'+id,{method:'PATCH',body:{activo:a}});toast(a?'Cuenta reactivada':'Cuenta inactivada');ir(TAB,ARG,{atras:true})}catch(e){toast(e.message)}}
 async function borrarTec(id){if(!confirm('¿Eliminar definitivamente este técnico? Solo es posible si no tiene ningún historial.'))return;try{await api('/api/tecnicos/'+id,{method:'DELETE'});toast('Técnico eliminado');ir('tecnicos',null,{atras:true})}catch(e){toast(e.message)}}
 function destOpts(sel){const d=$('#n_destino').value,w=$('#n_dest_w'),s=$('#n_destino_valor');w.hidden=d==='todos';s.innerHTML=d==='especialidad'?Object.entries(CAT.ESPECIALIDADES).map(([k,v])=>`<option value="${k}">${v}</option>`).join(''):d==='zona'?CAT.ZONAS.map(z=>`<option>${z}</option>`).join(''):'';if(sel)s.value=sel}
-async function publicarTrabajo(){const b={publicar:true};['cliente_nombre','contacto','telefono','email','direccion','ciudad','estado_geo','cp','tipo_equipo','tipo_proyecto','fecha_programada','pago_tecnico','urgencia','destino','destino_valor','obs_iniciales','indicaciones'].forEach(k=>b[k]=$('#n_'+k).value.trim());
+async function publicarTrabajo(){const b={publicar:true};['identificador','cliente_nombre','contacto','telefono','email','direccion','ciudad','estado_geo','cp','tipo_equipo','tipo_proyecto','fecha_programada','pago_tecnico','urgencia','destino','destino_valor','obs_iniciales','indicaciones'].forEach(k=>b[k]=$('#n_'+k).value.trim());
  b.cliente_carrier=$('#n_cliente_carrier').checked;if(!b.tipo_proyecto)return toast('Selecciona el tipo de trabajo');
  try{const r=await api('/api/tickets',{method:'POST',body:b});_BOR&&_BOR.limpiar();toast('Trabajo '+r.folio+' publicado en la bolsa');ir('tickets',r.id)}catch(e){toast(e.message)}}
 const urlQ=(o,desc)=>'/api/reporte-quincenal?'+qs({...o,formato:'pdf',descargar:desc?1:'',token:S.t});

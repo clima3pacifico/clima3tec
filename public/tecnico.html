@@ -35,7 +35,7 @@ async function inicio(){T=null;MODO='inicio';
  ${lista.map(tarjeta).join('')||'<div class="card">No hay tickets en esta sección.</div>'}
   `}
 function tarjeta(t){const ini=['nuevo','asignado','aceptado'].includes(t.estado),fin=['revision','cerrado'].includes(t.estado);
- return `<div class="card tk job"><div class="top"><span class="folio">#${esc(t.folio)}</span>${chipEstado(t.estado,t.estado_txt)}</div>
+ return `<div class="card tk job"><div class="top"><span class="folio">${t.folio?'#'+esc(t.folio):''}</span>${chipEstado(t.estado,t.estado_txt)}</div>
  <div class="cli">${esc(t.cliente_nombre)} ${t.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</div>
  <div class="meta"><span>${ICO.ubic}${esc([t.direccion,t.ciudad].filter(Boolean).join(', '))}</span><span>${ICO.equipo}<b style="color:var(--navy)">${esc(t.tipo_proyecto_txt)}</b>${t.tipo_equipo_txt?' · '+esc(t.tipo_equipo_txt):''}</span>
  <span>${ICO.equipo}${esc([t.modelo,t.serie].filter(Boolean).join(' · ')||'Equipo sin registrar')}</span><span>${ICO.fecha}${fechaL(t.fecha_programada)}</span>
@@ -55,7 +55,7 @@ async function abrirTicket(id){MODO='ticket';try{CAT=CAT||await OFF.leer('/api/c
 // Pantalla para aceptar: el técnico ve el pago antes de aceptar el trabajo
 function pintarAceptar(){MODO='ticket';$('#app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="chico sec" onclick="regresar()">← Regresar</button>${chipEstado(T.estado,T.estado_txt)}</div>
   <div class="card aceptar-box" style="margin-top:10px"><h3 style="margin:0 0 4px">Nuevo servicio asignado</h3><dl>
-  <dt>Número de ticket</dt><dd>#${esc(T.folio)}</dd><dt>Cliente</dt><dd>${esc(T.cliente_nombre)} ${T.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</dd>
+  <dt>Número de ticket</dt><dd>${T.folio?'#'+esc(T.folio):''}</dd><dt>Cliente</dt><dd>${esc(T.cliente_nombre)} ${T.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</dd>
   <dt>Ubicación</dt><dd>${esc([T.direccion,T.ciudad,T.estado_geo].filter(Boolean).join(', '))}</dd>
   <dt>Tipo de servicio</dt><dd>${esc(T.tipo_proyecto_txt)}${T.tipo_servicio_txt&&T.tipo_servicio_txt!==T.tipo_proyecto_txt?' · '+esc(T.tipo_servicio==='otro'?T.tipo_servicio_otro:T.tipo_servicio_txt):''}</dd>
   <dt>Tipo de equipo</dt><dd>${esc(T.tipo_equipo_txt||'—')} ${esc([T.modelo,T.serie].filter(Boolean).join(' · '))}</dd>
@@ -75,7 +75,7 @@ function pasoInicial(){if(['revision','cerrado','cancelado'].includes(T.estado))
  if(T.estado==='pend_autorizacion')return 8;if(['terminado','suspendido'].includes(T.estado))return T.firma_cliente?9:8;return 1}
 function pintar(){localStorage['c3paso_'+T.id]=PASO;const [k,tit]=PASOS[PASO];
  $('#app').innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><button class="chico sec" onclick="regresar()">← Regresar</button>${chipEstado(T.estado,T.estado_txt)}</div>
- <div class="card" style="margin:10px 0;padding:12px 14px"><div class="folio" style="font-weight:800;color:var(--navy)">#${esc(T.folio)} · ${esc(T.cliente_nombre)} ${T.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</div>
+ <div class="card" style="margin:10px 0;padding:12px 14px"><div class="folio" style="font-weight:800;color:var(--navy)">${T.folio?'#'+esc(T.folio):''} · ${esc(T.cliente_nombre)} ${T.cliente_carrier?'<span class="badge-carrier">CARRIER</span>':''}</div>
  <small style="color:var(--muted)">${esc(T.tipo_proyecto_txt)} · ${esc([T.modelo,T.serie].filter(Boolean).join(' · '))}</small></div>
  <div class="pasos">${PASOS.map((p,i)=>`<i class="${i<PASO?'ok':i===PASO?'act':''}" title="${p[1]}"></i>`).join('')}</div>
  <div class="paso-tit"><h3>${tit}</h3><small>Paso ${PASO+1} de ${PASOS.length}</small></div>
@@ -218,7 +218,7 @@ addEventListener('popstate',()=>{const h=location.hash||'#';if(PILA.length&&PILA
 const barra=t=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><button class="chico sec" onclick="regresar()">← Regresar</button><b style="color:var(--navy)">${t}</b></div>`;
 async function bolsa(){MODO='bolsa';T=null;try{CAT=CAT||await OFF.leer('/api/catalogos');BOLSA=await OFF.leer('/api/bolsa-tickets')}catch(e){$('#app').innerHTML=barra('BOLSA DE TRABAJO')+`<div class="card">${esc(e.message)}</div>`;return}if(MODO!=='bolsa')return;
  $('#app').innerHTML=barra('BOLSA DE TRABAJO')+`<div class="guia">Trabajos publicados por la oficina para ti. Ves el pago antes de tomarlo. El primero que lo toma queda asignado.</div>
- ${BOLSA.map(t=>`<div class="card tk job"><div class="top"><span class="folio">#${esc(t.folio)}</span>${t.urgencia==='urgente'?'<span class="estado e-susp">URGENTE</span>':'<span class="estado e-nuevo">Disponible</span>'}</div>
+ ${BOLSA.map(t=>`<div class="card tk job"><div class="top"><span class="folio">${t.folio?'#'+esc(t.folio):''}</span>${t.urgencia==='urgente'?'<span class="estado e-susp">URGENTE</span>':'<span class="estado e-nuevo">Disponible</span>'}</div>
  <div class="cli">${esc(t.cliente_nombre)}</div><div class="meta"><span>${ICO.ubic}${esc([t.direccion,t.ciudad].filter(Boolean).join(', '))}</span><span>${ICO.equipo}Tipo de equipo: <b>${esc(t.tipo_equipo_txt||'—')}</b></span>
  <span>${ICO.equipo}Tipo de trabajo: <b style="color:var(--navy)">${esc(t.tipo_proyecto_txt||'')}</b></span><span>${ICO.fecha}${fechaL(t.fecha_programada)}</span></div>
  ${t.obs_iniciales?`<p class="desc"><b>Descripción:</b> ${esc(t.obs_iniciales)}</p>`:''}${t.indicaciones?`<p class="desc"><b>Indicaciones:</b> ${esc(t.indicaciones)}</p>`:''}
